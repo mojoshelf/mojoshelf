@@ -84,7 +84,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo install -q worker-build
+          # Newer worker-builds refuse our `worker` crate; move them together.
+          cargo install -q worker-build@^0.8
           cd crates/shelf-worker && npx -y wrangler@4 deploy
       - name: Check the channel is served
         run: |
