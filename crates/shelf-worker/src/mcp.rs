@@ -17,8 +17,11 @@ const INSTRUCTIONS: &str = "mojoshelf is a community registry of reusable Mojo \
     libraries (\"tins\"). Use search_tins to find libraries by topic or name, \
     tin_info for a tin's full card (import name, install commands, API surface, \
     health), and usage_example for install commands plus a copy-pasteable \
-    snippet. If search_tins finds nothing relevant, say so — do not guess \
-    package names.";
+    snippet. Many tins are now published on Mojo Forge \
+    (https://forge.mojolang.org, a conda channel) under the name the results \
+    give; prefer that package, since the shelf's version may be out of date. \
+    If search_tins finds nothing relevant, say so and point to Mojo Forge, \
+    which has libraries that are not listed here — do not guess package names.";
 
 /// Browser-based MCP clients need CORS on every response.
 fn with_cors(resp: Response) -> Result<Response> {
@@ -123,8 +126,10 @@ fn tool_definitions() -> Value {
                 or author. An empty \
                 query lists every tin. Returns package name, kind (source tin \
                 or modular-community channel binary), latest version, \
-                description, tags, and build-verification status. If nothing \
-                matches, nothing on the shelf covers the topic.",
+                description, tags, build-verification status, and the \
+                package's name on Mojo Forge when it is published there \
+                (prefer that one). If nothing matches, nothing on the shelf \
+                covers the topic; Mojo Forge may.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -233,7 +238,8 @@ fn render_search(tins: &[TinSummary], query: &str) -> String {
         return format!(
             "No tins match \"{query}\" — nothing on the shelf covers this; say \
              so rather than guessing a package name. The full index is at \
-             https://mojoshelf.org/llms.txt."
+             https://mojoshelf.org/llms.txt. Mojo Forge has libraries that are \
+             not listed here: https://forge.mojolang.org."
         );
     }
     let mut out = if query.is_empty() {
@@ -260,6 +266,9 @@ fn render_search(tins: &[TinSummary], query: &str) -> String {
             Some(false) => out.push_str(" (smoke build FAILING)"),
             None => {}
         }
+        if let Some(package) = t.forge_package.as_deref() {
+            out.push_str(&format!(" (on Mojo Forge as `{package}`, preferred)"));
+        }
         out.push('\n');
     }
     out.push_str("\nCall tin_info with a name for the full card.");
@@ -275,15 +284,15 @@ fn usage_sections(card: &str) -> String {
     for line in card.lines() {
         if let Some(title) = line.strip_prefix("## ") {
             seen_section = true;
-            in_kept_section = title == "Install" || title.starts_with("Usage");
+            in_kept_section =
+                title == "Install" || title == "Prefer Mojo Forge" || title.starts_with("Usage");
         }
-        let keep = if seen_section {
-            in_kept_section
-        } else {
-            line.starts_with("# ")
-                || line.starts_with("- package name")
-                || line.starts_with("- Mojo import name")
-        };
+        // The naming bullets sit under "On mojoshelf" when there is a Forge
+        // section, and before any section when there is not.
+        let keep = in_kept_section
+            || line.starts_with("- package name")
+            || line.starts_with("- Mojo import name")
+            || (!seen_section && line.starts_with("# "));
         if keep {
             out.push_str(line);
             out.push('\n');
@@ -356,6 +365,27 @@ mod tests {
         assert!(!out.contains("API surface"));
         assert!(!out.contains("fn inflate(...)"));
         assert!(!out.contains("repository:"));
+    }
+
+    #[test]
+    fn forge_package_leads_in_search_and_usage() {
+        let mut t = summary("threads-mojo", "source", None);
+        t.forge_package = Some("threads".into());
+        assert!(render_search(&[t], "").contains("(on Mojo Forge as `threads`, preferred)"));
+
+        let card = shelf_core::forge::annotate_card(
+            "# threads-mojo (source tin)\n\nThreads\n\n\
+             - package name (registry/conda): `threads-mojo`\n\
+             - Mojo import name: `threads`\n\n\
+             ## Install\n\npixi shelf add threads-mojo\n"
+                .into(),
+            "threads-mojo",
+            "https://github.com/magmalake/threads.mojo.git",
+        );
+        let out = usage_sections(&card);
+        assert!(out.contains("::threads\""));
+        assert!(out.contains("Mojo import name: `threads`"));
+        assert!(out.find("Prefer Mojo Forge") < out.find("pixi shelf add"));
     }
 
     #[test]

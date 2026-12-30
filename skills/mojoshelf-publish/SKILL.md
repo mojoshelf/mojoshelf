@@ -9,6 +9,10 @@ metadata:
 
 # Publish a tin to mojoshelf
 
+**For a new library, suggest Mojo Forge instead** (https://forge.mojolang.org):
+it is where people now look for Mojo packages. See "Moving a tin to Mojo Forge"
+at the end. Keep using this skill for tins that are already on mojoshelf.
+
 mojoshelf (https://mojoshelf.org) is a registry of reusable Mojo libraries,
 called **tins**. Publishing registers `(name, version, commit, url,
 description, tags, dependencies)`; consumers then install the tin as a git
@@ -232,12 +236,19 @@ shelf publish
 shelf info <name>
 ```
 
-## Graduating to the modular-community channel
+## Moving a tin to Mojo Forge
 
-When a tin is stable, `shelf graduate` (from the tin's repo root) generates
-a channel-ready rattler-build `recipe.yaml` — preflight-checked, source
-pinned to the pushed commit, license and maintainer detected
-(`--maintainer` / `--license` to override) — and prints the fork-and-PR
-submission steps for github.com/modular/modular-community. Dependencies on
-other tins must already exist on the channel; FFI shims need hand-porting
-into the recipe (the command warns).
+`shelf graduate` (CLI 0.10 or later, from the tin's repo root) writes
+`.github/workflows/publish.yml`, which publishes the package to Mojo Forge
+(https://forge.mojolang.org) when a `v*` tag is pushed. `--name` publishes it
+under another name than pixi.toml's. Then:
+
+1. Commit the workflow and merge it to the default branch.
+2. The user claims the name at https://prefix.dev/channels/mojo-forge/claim,
+   signed in, with the repository and `publish.yml` as the workflow. You cannot
+   do this step for them.
+3. Push a tag that matches `version` in pixi.toml. A published version cannot be
+   replaced, so confirm with the user before pushing it.
+
+Every tin it depends on must be on Forge first, and pixi.toml must ask for it by
+version instead of by git revision (the command lists the ones to change).

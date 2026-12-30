@@ -1,6 +1,7 @@
 //! Types shared between the mojoshelf registry Worker and the `shelf` CLI.
 
 pub mod cards;
+pub mod forge;
 
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +60,10 @@ pub struct TinSummary {
     /// `None` — the overwhelming case — means the package is at the root.
     #[serde(default)]
     pub subdirectory: Option<String>,
+    /// The library's package name on Mojo Forge, when it is published there
+    /// from the same repository (`forge::forge_package`).
+    #[serde(default)]
+    pub forge_package: Option<String>,
 }
 
 pub fn default_kind() -> String {
@@ -144,6 +149,10 @@ pub struct TinDetail {
     /// `None` — the overwhelming case — means the package is at the root.
     #[serde(default)]
     pub subdirectory: Option<String>,
+    /// The library's package name on Mojo Forge, when it is published there
+    /// from the same repository (`forge::forge_package`).
+    #[serde(default)]
+    pub forge_package: Option<String>,
 }
 
 /// One entry of the flat install set from `GET /api/tins/:name/resolve`.

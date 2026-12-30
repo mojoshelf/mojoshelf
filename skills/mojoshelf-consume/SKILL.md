@@ -14,6 +14,26 @@ called **tins**. Tins install either as registry-pinned pixi git source
 dependencies, or as flat git submodules under `shelf/<name>`,
 pinned to the commit of a published version.
 
+## Check Mojo Forge first
+
+Mojo Forge (https://forge.mojolang.org) is the community conda channel for Mojo
+packages. It has libraries that are not on mojoshelf, and newer versions of many
+that are. When a tin is published there, its card opens with **Prefer Mojo
+Forge** and the install command, and the JSON API sets `forge_package`:
+
+```sh
+curl -s "https://mojoshelf.org/api/tins/<name>/card"
+```
+
+Run the card's command as written. It names the channel
+(`"https://forge.mojolang.org::snappy"`) because conda-forge has packages with
+the same names, and it includes dependencies that must come from Forge too. Do
+not guess a Forge name from a tin name: the same name can be another project.
+
+Install a library from Forge or from mojoshelf, never both in one project. Use
+the rest of this skill for tins that are not on Forge, and for projects that
+already use tins.
+
 ## Install the CLI (once)
 
 ```sh
