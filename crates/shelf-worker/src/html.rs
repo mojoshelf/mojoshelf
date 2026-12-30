@@ -212,6 +212,8 @@ fn page_described(title: &str, description: &str, active: &str, body: &str) -> S
   .warn {{ background: var(--danger-bg); border: 1px solid var(--danger-border);
           color: var(--danger-fg); padding: .6rem .8rem; border-radius: 6px; }}
   .warn a {{ color: inherit; }}
+  .note {{ background: var(--note-bg); border: 1px solid var(--note-border);
+          padding: .6rem .8rem; border-radius: 6px; margin-top: 0; }}
   .warn-tag {{ display: inline-block; background: var(--danger-bg); color: var(--danger-fg);
               border: 1px solid var(--danger-border); border-radius: 10px;
               padding: 0 .5rem; font-size: .8rem; margin: 0 .15rem .15rem 0; }}
@@ -240,6 +242,10 @@ fn page_described(title: &str, description: &str, active: &str, body: &str) -> S
 <a href="https://github.com/mojoshelf/mojoshelf/issues">Issues</a>
 <a href="https://github.com/mojoshelf/mojoshelf/discussions">Discussions</a>
 </div>
+<p class="note">Mojo packages now have a shared conda channel:
+<a href="https://forge.mojolang.org">Mojo Forge</a>. Look there first — it has
+libraries that aren't on the shelf, and newer versions of many that are.
+<a href="/community-channel">What this means for tins</a></p>
 {body}
 <footer>mojoshelf — an experimental registry of reusable Mojo tins, installed as pixi source dependencies or git submodules.<br>
 Anonymous usage analytics via PostHog, proxied first-party: no cookies, no cross-site tracking, no data sold. API and MCP requests are counted with a hashed, truncated identifier.</footer>
@@ -347,6 +353,25 @@ fn url_change_warning(url: &str, prev_url: Option<&str>, changed_at: Option<&str
     )
 }
 
+/// "Install it from Mojo Forge", for a tin that is published there.
+fn forge_section(d: &shelf_core::TinDetail) -> String {
+    let Some(p) = shelf_core::forge::forge_package(&d.name, &d.url) else {
+        return String::new();
+    };
+    format!(
+        r#"<h2>Install from Mojo Forge</h2>
+<p>This library is published on Mojo Forge as
+<a href="{url}"><code>{package}</code></a>. Prefer that package: the version
+on this page may be out of date.{note}</p>
+<pre><code>{commands}</code></pre>
+<p class="install-label">Use one or the other in a project, not both: they install the same files.</p>"#,
+        url = esc(&p.page_url()),
+        package = esc(p.package),
+        note = p.note.map(|n| format!(" {}", esc(n))).unwrap_or_default(),
+        commands = esc(&p.install_commands()),
+    )
+}
+
 fn author_link(author: Option<&str>) -> String {
     match author {
         Some(a) => format!("<a href=\"/authors/{}\">{}</a>", esc(a), esc(a)),
@@ -386,6 +411,10 @@ fn tin_table(tins: &[TinSummary]) -> String {
                 " <span class=\"tag\">channel</span>".to_string()
             } else {
                 String::new()
+            } + if b.forge_package.is_some() {
+                " <span class=\"tag\" title=\"published on Mojo Forge\">on Forge</span>"
+            } else {
+                ""
             };
             let repo_flag = if url_recently_changed(b.url_changed_at.as_deref()) {
                 " <span class=\"warn-tag\" title=\"the git repository behind this \
@@ -659,6 +688,7 @@ pub fn tin(d: &shelf_core::TinDetail) -> String {
 <strong>{version}</strong>.{maintainer}
 Repository / details: <a href="{url}">{short}</a>.</p>
 {liveliness}
+{forge}
 <h2>Install <span class="pick-one">— pick one</span></h2>
 <p class="install-label">with the shelf extension</p>
 <pre><code>pixi shelf add {name}</code></pre>
@@ -676,6 +706,7 @@ so.</p>"#,
             desc = desc,
             maintainer = maintainer,
             liveliness = liveliness_line(d),
+            forge = forge_section(d),
             warning =
                 url_change_warning(&d.url, d.prev_url.as_deref(), d.url_changed_at.as_deref()),
         );
@@ -786,6 +817,7 @@ shelf extension installed once:</p>
 {liveliness}
 {verification}
 {nightly}
+{forge}
 {graduated}
 {install}
 {badge_md}
@@ -805,6 +837,7 @@ shelf extension installed once:</p>
         warning = url_change_warning(&d.url, d.prev_url.as_deref(), d.url_changed_at.as_deref()),
         verification = verification_line(d),
         nightly = nightly_line(d),
+        forge = forge_section(d),
         badge_md = badge_section(d),
     );
     let (title, description) = tin_meta(d);
@@ -864,10 +897,9 @@ environment.</p>
 <h2>Which should I use?</h2>
 <p>Prefer <a href="/getting-started">pixi mode</a> when every tin you need
 supports it; fall back to submodules otherwise. The two modes coexist in one
-project. A stable tin can also be <em>graduated</em> — <code>shelf
-graduate</code> turns its pixi-build setup into a binary conda package
-submission for the
-<a href="/community-channel">modular-community channel</a>. Submodule mode will be retired only when every published tin is
+project. A tin can also be <em>graduated</em> — <code>shelf graduate</code>
+sets its repository up to publish a conda package to
+<a href="/community-channel">Mojo Forge</a>. Submodule mode will be retired only when every published tin is
 pixi-consumable and pixi-build has stabilized — and with a documented
 migration path (<code>shelf remove</code> each tin, then
 <code>pixi shelf add</code>).</p>
@@ -981,7 +1013,29 @@ a Python-interop tin like <code>pontoneer</code>.</p>"#;
 }
 
 pub fn community_channel() -> String {
-    let body = r#"<h1>The modular-community channel</h1>
+    let body = r#"<h1>Mojo Forge and the modular-community channel</h1>
+<h2>Mojo Forge</h2>
+<p><a href="https://forge.mojolang.org">Mojo Forge</a> is a community conda
+channel for Mojo packages, hosted on prefix.dev. Authors claim a name and
+publish to it from GitHub Actions, without a review queue.</p>
+<p>The shelf doesn't mirror it. Tins that are published there, from the same
+repository, are badged <span class="tag">on Forge</span>, and their pages give
+the command to install the Forge package. Some names differ
+(<code>zstd-mojo</code> is <code>zstd-mlake</code> there), and the same name
+can be a different project, so use the command rather than guessing.</p>
+<p>The commands name the channel
+(<code>"https://forge.mojolang.org::snappy"</code>) because conda-forge has
+packages with the same names: a plain <code>pixi add snappy</code> installs its
+C++ library instead. Some also name dependencies that need the same treatment,
+until pixi can do it itself
+(<a href="https://github.com/conda/rattler/issues/3458">rattler#3458</a>).</p>
+<h2>Moving a tin to Mojo Forge</h2>
+<pre><code>shelf graduate    # from the tin's repo root; CLI 0.10 or later</code></pre>
+<p>It writes <code>.github/workflows/publish.yml</code>, which publishes the
+package when you push a version tag, and prints the rest: merge the workflow,
+<a href="https://prefix.dev/channels/mojo-forge/claim">claim the name</a>, push
+the tag. The tins it depends on have to be on Forge first.</p>
+<h2>The modular-community channel</h2>
 <p><a href="https://repo.prefix.dev/modular-community">modular-community</a>
 is Modular's curated channel of community packages: maintainers submit
 rattler-build recipes by pull request, and CI publishes <em>binary</em> conda
@@ -1005,18 +1059,7 @@ commits, built from source on install, published here with
 binaries, curated upstream, mirrored read-only — they cannot be published
 to, installed as submodules, or depended on by name pins. The two share one
 conda namespace, so channel names are reserved: a publish under a channel
-package's name is rejected.</p>
-<h2>The graduation path</h2>
-<p>When a source tin stabilizes, graduate it to the channel — the CLI does
-the ceremony:</p>
-<pre><code>shelf graduate    # from the tin's repo root</code></pre>
-<p>It preflights the tin (pixi package layout, license, pushed commit,
-summary), generates a channel-ready <code>recipe.yaml</code> — source pinned
-to your commit, compiler range derived from your pin, a smoke test, license
-and maintainer filled in — and prints the fork-and-PR steps. Iterate
-source-first on the shelf; graduate for curated binary distribution.
-mojoshelf is the fast-iteration layer that feeds the official ecosystem —
-and retires the day official packaging makes it redundant.</p>"#;
+package's name is rejected.</p>"#;
     page("Mojo Shelf community channel", "Community channel", body)
 }
 
@@ -1104,6 +1147,9 @@ JSON API (<code>/api/tins?q=…</code>).</p>
 
 fn publishing_section() -> &'static str {
     r#"<h2>Publishing a tin</h2>
+<p><strong>New library?</strong> Publish it to
+<a href="/community-channel">Mojo Forge</a> instead: that is where people now
+look for Mojo packages.</p>
 <p>A tin is a public git repo with a <code>shelf.toml</code> at its root:</p>
 <pre><code>name = "lightbug_http"
 version = "0.2.0"
@@ -1310,6 +1356,7 @@ mod tests {
             description: Some("a \" onload=x <b>&".into()),
             ..Default::default()
         };
+        assert_eq!(super::forge_section(&d), "");
         let (title, _) = super::tin_meta(&d);
         let html = super::page_described(&title, &title, "Tins", "");
         assert!(!html.contains("onload=x <b>"));

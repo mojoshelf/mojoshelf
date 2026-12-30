@@ -75,18 +75,15 @@ enum Cmd {
         #[arg(value_name = "PATH")]
         paths: Vec<String>,
     },
-    /// Generate a modular-community channel recipe from this tin (the
-    /// graduation path): preflight checks, recipe.yaml, submission steps.
+    /// Move this tin to Mojo Forge: write the GitHub Actions workflow that
+    /// publishes it there, and print the steps to claim its name.
     Graduate {
-        /// GitHub username for extra.maintainers (default: the repo owner).
+        /// Package name on Forge (default: the one in pixi.toml).
         #[arg(long)]
-        maintainer: Option<String>,
-        /// SPDX license id (default: detected from the LICENSE file).
+        name: Option<String>,
+        /// Replace an existing .github/workflows/publish.yml.
         #[arg(long)]
-        license: Option<String>,
-        /// Output directory for the generated recipe.
-        #[arg(long, default_value = "community-recipe")]
-        out: String,
+        force: bool,
     },
     /// Release several tins that pin each other by git revision: plan the
     /// cascade, then cut, test, merge and publish it parents first.
@@ -138,11 +135,7 @@ fn main() {
             environment,
             paths,
         } => pixi::lint(environment.as_deref(), lsp, &paths),
-        Cmd::Graduate {
-            maintainer,
-            license,
-            out,
-        } => graduate::run(maintainer.as_deref(), license.as_deref(), &out),
+        Cmd::Graduate { name, force } => graduate::run(name.as_deref(), force),
         Cmd::Release { cmd } => release::run(&reg, cmd),
         Cmd::Changes { cmd } => changes::run(cmd),
     };

@@ -255,6 +255,8 @@ pub async fn list_tins(
                 nightly_at: b.nightly_at,
                 nightly_ok: b.nightly_ok.map(|v| v != 0),
                 nightly_compiler: b.nightly_compiler,
+                forge_package: shelf_core::forge::forge_package(&b.name, &b.url)
+                    .map(|p| p.package.to_string()),
                 subdirectory: b.subdirectory,
                 name: b.name,
                 url: b.url,
@@ -312,6 +314,8 @@ pub async fn tin_detail(d1: &D1Database, name: &str) -> Result<Option<TinDetail>
         nightly_at: tin.nightly_at,
         nightly_ok: tin.nightly_ok.map(|v| v != 0),
         nightly_compiler: tin.nightly_compiler,
+        forge_package: shelf_core::forge::forge_package(&tin.name, &tin.url)
+            .map(|p| p.package.to_string()),
         subdirectory: tin.subdirectory,
         name: tin.name,
         url: tin.url,
@@ -844,18 +848,19 @@ pub async fn set_card(d1: &D1Database, name: &str, card: &str) -> Result<()> {
 
 /// The stored card for one tin; outer None = no such tin, inner None = no
 /// card generated yet.
-pub async fn card_of(d1: &D1Database, name: &str) -> Result<Option<Option<String>>> {
+pub async fn card_of(d1: &D1Database, name: &str) -> Result<Option<(String, Option<String>)>> {
     #[derive(Deserialize)]
     struct Row {
+        url: String,
         card: Option<String>,
     }
     Ok(d1
-        .prepare("SELECT card FROM tins WHERE name = ?1")
+        .prepare("SELECT url, card FROM tins WHERE name = ?1")
         .bind(&[name.into()])?
         .first::<Row>(None)
         .await
         .at()?
-        .map(|r| r.card))
+        .map(|r| (r.url, r.card)))
 }
 
 /// (name, description, url, card) for every tin — source tins first — for

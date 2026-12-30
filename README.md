@@ -4,6 +4,11 @@ An experimental registry of reusable Mojo tins, installed as pixi source depende
 
 See specs. Live at https://mojoshelf.org.
 
+Look on [Mojo Forge](https://forge.mojolang.org) first: it is the community conda
+channel for Mojo packages, and many tins are now published there. Their pages on
+mojoshelf.org link to the Forge package. The list is
+`crates/shelf-core/src/forge.rs`, reviewed by hand.
+
 ## Install the CLI
 
 ```sh

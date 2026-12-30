@@ -15,6 +15,7 @@ mod smoke;
 
 use crate::located::{split as split_location, Located};
 use serde_json::json;
+use shelf_core::forge::annotate_card;
 use shelf_core::{is_full_sha, PublishRequest, ResolvedTin};
 use std::collections::{HashMap, HashSet, VecDeque};
 use worker::*;
@@ -760,6 +761,10 @@ async fn llms_txt(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
          installed as registry-pinned pixi git source dependencies or git submodules. \
          Includes a read-only mirror of the modular-community conda channel (packages \
          marked \"channel binary\"). Not affiliated with Modular.\n\n\
+         **Look on Mojo Forge first** (https://forge.mojolang.org, the community conda \
+         channel for Mojo packages): it has libraries that are not listed here, and often \
+         newer versions of the ones marked \"on Mojo Forge\" below. Their cards have the install \
+         command.\n\n\
          Install the CLI: `pixi global install --channel https://mojoshelf.org/channel mojoshelf`\n\
          Then `pixi shelf add <name>` (pixi mode) or `shelf add <name>` (submodule mode).\n\n\
          JSON API: `/api/tins?q=<term>` (search), `/api/tins/<name>` (detail), \
@@ -770,7 +775,12 @@ async fn llms_txt(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
     );
     for t in &tins {
         out.push_str(&format!(
-            "- [{name}](https://mojoshelf.org/tins/{name}): {desc}{badge}\n",
+            "- [{name}](https://mojoshelf.org/tins/{name}): {desc}{badge}{forge}\n",
+            forge = t
+                .forge_package
+                .as_deref()
+                .map(|p| format!(" (on Mojo Forge as `{p}`)"))
+                .unwrap_or_default(),
             name = t.name,
             desc = t.description.as_deref().unwrap_or("(no description yet)"),
             badge = if t.kind == "channel" {
@@ -794,14 +804,14 @@ async fn llms_full(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
     );
     for (name, description, url, card) in rows {
         out.push_str("\n---\n\n");
-        match card {
-            Some(c) => out.push_str(&c),
-            None => out.push_str(&format!(
+        let card = card.unwrap_or_else(|| {
+            format!(
                 "# {name}\n\n{desc}\n\n- repository: {url}\n\
                  - details: https://mojoshelf.org/tins/{name}\n",
                 desc = description.as_deref().unwrap_or("(no description yet)"),
-            )),
-        }
+            )
+        });
+        out.push_str(&annotate_card(card, &name, &url));
     }
     text_response(out, "text/markdown; charset=utf-8")
 }
@@ -812,11 +822,11 @@ async fn llms_full(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
 pub(crate) async fn card_markdown(d1: &D1Database, name: &str) -> Result<Option<String>> {
     match db::card_of(d1, name).await.at()? {
         None => Ok(None),
-        Some(Some(card)) => Ok(Some(card)),
-        Some(None) => Ok(db::tin_detail(d1, name)
-            .await
-            .at()?
-            .map(|detail| shelf_core::cards::assemble_card(&detail, &Default::default()))),
+        Some((url, Some(card))) => Ok(Some(annotate_card(card, name, &url))),
+        Some((url, None)) => Ok(db::tin_detail(d1, name).await.at()?.map(|detail| {
+            let card = shelf_core::cards::assemble_card(&detail, &Default::default());
+            annotate_card(card, name, &url)
+        })),
     }
 }
 
