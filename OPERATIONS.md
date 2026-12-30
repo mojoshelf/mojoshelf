@@ -184,6 +184,12 @@ takes a while. Note `only` takes the **tin** name as the registry knows it
 (`iceberg-rs-mojo`), not the repository name (`iceberg-rs.mojo`); a mismatch
 runs jobs that report nothing.
 
+A sweep goes out in chunks of 40 tins (`tin-smoke-chunk.yml`), because one
+matrix stops at 256 jobs. A tin that fails to build shows as a failed job
+inside the run and on its tin page, but does not fail the run. A red
+`tin-smoke` run therefore means the sweep itself broke: the registry listed no
+tins, or some tins ended without a result (the `report` job names them).
+
 Each result records the run it came from, so the tin page links "run log"
 straight to it. Verifications made before that was recorded link to the
 workflow history instead, since a workflow cannot be filtered per tin from a

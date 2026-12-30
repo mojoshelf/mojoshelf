@@ -1,0 +1,79 @@
+name: tin-smoke-chunk
+
+# One chunk of the tin-smoke sweep: every tin it is given, on every platform
+# and channel. tin-smoke.yml calls this once per chunk because a single matrix
+# stops at 256 jobs, and a tin is six.
+#
+# No secrets and no checkout: these jobs build third-party tin code and get
+# nothing to leak.
+on:
+  workflow_call:
+    inputs:
+      tins:
+        description: "JSON array of tin names, at most 40"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  smoke:
+    # A tin that does not build is a result, not a broken sweep: the job is
+    # still marked failed, which is what the report reads, but the run stays
+    # green. A red tin-smoke run then means the sweep itself needs fixing.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        tin: ${{ fromJSON(inputs.tins) }}
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
+        # stable feeds the badge-bearing verification; nightly is the
+        # early-warning signal (tin page + separate opt-in badge).
+        channel: [stable, nightly]
+        exclude:
+          # pontoneer does not declare linux-aarch64 yet
+          - { tin: pontoneer, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Install pixi and the shelf extension
+        run: |
+          # 0.78 is the floor for Mojo 1.1.0: older pixi negotiates a
+          # pixi-build-mojo that writes .mojopkg, which 1.1.0's
+          # `mojo precompile` refuses, so every 1.1.0 tin failed here with
+          # "Script failed to execute". 1.0.0 tins build fine on 0.78 too.
+          export PIXI_VERSION=v0.78.0
+          curl -fsSL https://pixi.sh/install.sh | bash
+          echo "$HOME/.pixi/bin" >> "$GITHUB_PATH"
+          "$HOME/.pixi/bin/pixi" global install --channel https://mojoshelf.org/channel mojoshelf
+      - name: Consume ${{ matrix.tin }}
+        run: |
+          case "${{ matrix.os }}" in
+            ubuntu-latest) P=linux-64 ;;
+            ubuntu-24.04-arm) P=linux-aarch64 ;;
+            *) P=osx-arm64 ;;
+          esac
+          case "${{ matrix.channel }}" in
+            nightly) MODULAR=https://conda.modular.com/max-nightly ;;
+            *) MODULAR=https://conda.modular.com/max ;;
+          esac
+          mkdir smoke && cd smoke
+          printf '[workspace]\nname = "smoke"\npreview = ["pixi-build"]\nchannels = ["conda-forge", "%s", "https://repo.prefix.dev/modular-community"]\nplatforms = ["%s"]\n' "$MODULAR" "$P" > pixi.toml
+          # pixi streams rattler build output only to a TTY; `script` fakes one
+          # so failures show the actual compiler errors in the CI log.
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            script -qec "pixi shelf add ${{ matrix.tin }}" /dev/null
+            script -qec "pixi install" /dev/null
+          else
+            pixi shelf add "${{ matrix.tin }}"
+            pixi install
+          fi
+          echo "OK: ${{ matrix.tin }} builds on $P"
+      - name: Record the mojo-compiler version (best effort)
+        # Printed rather than set as a job output: matrix outputs collapse to
+        # the last writer, which labelled every tin with one arbitrary tin's
+        # compiler. The report job reads this line back from the job's log.
+        run: |
+          V=$(cd smoke && pixi list mojo-compiler 2>/dev/null \
+            | awk '$1 == "mojo-compiler" { print $2; exit }') || true
+          echo "mojo-compiler-version: $V"
